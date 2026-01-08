@@ -1,0 +1,334 @@
+@startuml MovieTicketBooking Class Diagram
+
+skinparam classAttributeIconSize 0
+skinparam classFontStyle bold
+skinparam linetype ortho
+
+' ==================== ENUMS ====================
+
+enum SeatType {
+    REGULAR
+    PREMIUM
+    VIP
+    RECLINER
+    + getBasePrice(): double
+}
+
+enum SeatStatus {
+    AVAILABLE
+    BOOKED
+    RESERVED
+    BLOCKED
+}
+
+enum BookingStatus {
+    PENDING
+    CONFIRMED
+    CANCELLED
+    EXPIRED
+}
+
+enum PaymentStatus {
+    PENDING
+    COMPLETED
+    FAILED
+    REFUNDED
+}
+
+enum PaymentMethod {
+    CREDIT_CARD
+    DEBIT_CARD
+    UPI
+    NET_BANKING
+    WALLET
+}
+
+enum NotificationType {
+    EMAIL
+    SMS
+    PUSH_NOTIFICATION
+}
+
+' ==================== VALUE OBJECTS ====================
+
+class Address {
+    - street: String
+    - city: String
+    - state: String
+    - zipCode: String
+    - country: String
+    + getFullAddress(): String
+    + getCity(): String
+}
+
+' ==================== CORE ENTITIES ====================
+
+class Movie {
+    - movieId: String
+    - title: String
+    - description: String
+    - durationMinutes: int
+    - language: String
+    - genre: String
+    - releaseDate: LocalDateTime
+    - rating: String
+    + getTitle(): String
+    + getDurationMinutes(): int
+}
+
+class Seat {
+    - seatId: String
+    - rowNumber: int
+    - seatNumber: int
+    - type: SeatType
+    - status: SeatStatus
+    + reserve(): boolean
+    + book(): boolean
+    + release(): void
+    + isAvailable(): boolean
+}
+
+class Screen {
+    - screenId: String
+    - name: String
+    - totalRows: int
+    - seatsPerRow: int
+    - seats: List<Seat>
+    - is3D: boolean
+    - isDolbyAtmos: boolean
+    + getAvailableSeats(): List<Seat>
+    + getSeatById(seatId: String): Seat
+    + getTotalCapacity(): int
+}
+
+class Theater {
+    - theaterId: String
+    - name: String
+    - address: Address
+    - screens: List<Screen>
+    + addScreen(screen: Screen): void
+    + getScreenById(screenId: String): Screen
+}
+
+class Show {
+    - showId: String
+    - movie: Movie
+    - screen: Screen
+    - theater: Theater
+    - startTime: LocalDateTime
+    - endTime: LocalDateTime
+    - seatStatusMap: Map<String, SeatStatus>
+    - priceMultiplier: double
+    + getAvailableSeats(): List<Seat>
+    + reserveSeats(seatIds: List<String>): boolean
+    + confirmSeats(seatIds: List<String>): boolean
+    + releaseSeats(seatIds: List<String>): void
+    + calculatePrice(seat: Seat): double
+}
+
+class User {
+    - userId: String
+    - name: String
+    - email: String
+    - phone: String
+    - notificationPreferences: List<NotificationType>
+    - bookingHistory: List<Booking>
+    + addNotificationPreference(type: NotificationType): void
+    + addBooking(booking: Booking): void
+}
+
+class Booking {
+    - bookingId: String
+    - user: User
+    - show: Show
+    - seats: List<Seat>
+    - bookingTime: LocalDateTime
+    - status: BookingStatus
+    - payment: Payment
+    - totalAmount: double
+    + confirm(payment: Payment): void
+    + cancel(): void
+    + expire(): void
+}
+
+class Payment {
+    - paymentId: String
+    - amount: double
+    - method: PaymentMethod
+    - status: PaymentStatus
+    - paymentTime: LocalDateTime
+    - transactionId: String
+    + setTransactionId(id: String): void
+    + setStatus(status: PaymentStatus): void
+}
+
+' ==================== STRATEGY PATTERN - PAYMENT ====================
+
+interface PaymentProcessor {
+    + processPayment(payment: Payment): boolean
+    + refundPayment(payment: Payment): boolean
+}
+
+class CreditCardPaymentProcessor implements PaymentProcessor {
+    + processPayment(payment: Payment): boolean
+    + refundPayment(payment: Payment): boolean
+}
+
+class DebitCardPaymentProcessor implements PaymentProcessor {
+    + processPayment(payment: Payment): boolean
+    + refundPayment(payment: Payment): boolean
+}
+
+class UPIPaymentProcessor implements PaymentProcessor {
+    + processPayment(payment: Payment): boolean
+    + refundPayment(payment: Payment): boolean
+}
+
+class WalletPaymentProcessor implements PaymentProcessor {
+    + processPayment(payment: Payment): boolean
+    + refundPayment(payment: Payment): boolean
+}
+
+class PaymentProcessorFactory {
+    - {static} processors: Map<PaymentMethod, PaymentProcessor>
+    + {static} getProcessor(method: PaymentMethod): PaymentProcessor
+}
+
+' ==================== OBSERVER PATTERN - NOTIFICATIONS ====================
+
+interface NotificationObserver {
+    + notify(booking: Booking, message: String): void
+}
+
+class EmailNotification implements NotificationObserver {
+    + notify(booking: Booking, message: String): void
+}
+
+class SMSNotification implements NotificationObserver {
+    + notify(booking: Booking, message: String): void
+}
+
+class PushNotification implements NotificationObserver {
+    + notify(booking: Booking, message: String): void
+}
+
+class NotificationService {
+    - observers: Map<NotificationType, NotificationObserver>
+    + sendBookingConfirmation(booking: Booking): void
+    + sendCancellationNotification(booking: Booking): void
+}
+
+' ==================== SERVICES ====================
+
+class SearchService {
+    - showsByCity: Map<String, List<Show>>
+    - showsByMovie: Map<String, List<Show>>
+    + indexShow(show: Show): void
+    + searchByCity(city: String): List<Show>
+    + searchByMovie(movieId: String): List<Show>
+    + searchByCityAndMovie(city: String, movieId: String): List<Show>
+}
+
+class BookingService {
+    - {static} instance: BookingService
+    - bookings: Map<String, Booking>
+    - notificationService: NotificationService
+    + {static} getInstance(): BookingService
+    + createBooking(user: User, show: Show, seatIds: List<String>): Booking
+    + confirmBooking(booking: Booking, method: PaymentMethod): boolean
+    + cancelBooking(bookingId: String): boolean
+}
+
+' ==================== MAIN SYSTEM - SINGLETON FACADE ====================
+
+class MovieTicketBookingSystem {
+    - {static} instance: MovieTicketBookingSystem
+    - movies: Map<String, Movie>
+    - theaters: Map<String, Theater>
+    - shows: Map<String, Show>
+    - users: Map<String, User>
+    - searchService: SearchService
+    - bookingService: BookingService
+    + {static} getInstance(): MovieTicketBookingSystem
+    + addMovie(movie: Movie): void
+    + addTheater(theater: Theater): void
+    + registerUser(user: User): void
+    + createShow(...): Show
+    + searchShows(city: String): List<Show>
+    + bookTickets(userId: String, showId: String, seatIds: List<String>): Booking
+    + confirmBooking(booking: Booking, method: PaymentMethod): boolean
+    + cancelBooking(bookingId: String): boolean
+}
+
+' ==================== RELATIONSHIPS ====================
+
+' Composition (Strong Has-A)
+Theater "1" *-- "*" Screen : contains
+Screen "1" *-- "*" Seat : contains
+Booking "1" *-- "1" Payment : has
+
+' Aggregation (Weak Has-A)
+Show "1" o-- "1" Movie : shows
+Show "1" o-- "1" Screen : uses
+Show "1" o-- "1" Theater : hosted at
+Booking "1" o-- "1" Show : for
+Booking "1" o-- "1" User : belongs to
+Booking "1" o-- "*" Seat : includes
+
+' Association
+Theater "1" -- "1" Address : located at
+User "*" -- "*" Booking : has
+MovieTicketBookingSystem --> SearchService : uses
+MovieTicketBookingSystem --> BookingService : uses
+BookingService --> NotificationService : uses
+BookingService --> PaymentProcessorFactory : uses
+
+' Dependencies
+Seat -- SeatType
+Seat -- SeatStatus
+Booking -- BookingStatus
+Payment -- PaymentStatus
+Payment -- PaymentMethod
+User -- NotificationType
+
+' ==================== NOTES ====================
+
+note right of MovieTicketBookingSystem
+    <b>Singleton Pattern</b>
+    Main facade for the system.
+    Single point of entry for all
+    booking operations.
+end note
+
+note right of PaymentProcessor
+    <b>Strategy Pattern</b>
+    Allows different payment
+    methods to be processed
+    uniformly.
+end note
+
+note right of PaymentProcessorFactory
+    <b>Factory Pattern</b>
+    Creates appropriate payment
+    processor based on method.
+end note
+
+note right of NotificationObserver
+    <b>Observer Pattern</b>
+    Multiple notification channels
+    can observe booking events.
+end note
+
+note right of BookingService
+    <b>Singleton + Facade Pattern</b>
+    Coordinates booking workflow
+    with payment and notifications.
+end note
+
+note bottom of Show
+    Thread-safe seat reservation
+    using synchronized methods
+    and ConcurrentHashMap.
+end note
+
+@enduml
